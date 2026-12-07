@@ -6,7 +6,7 @@ type Controller = ReturnType<typeof useAppointments>
 
 const outcomes = {
   CONFIRMED: ['Appointment confirmed', 'Keep your booking reference for your records.'],
-  CANCELLED: ['Appointment cancelled', 'The mock payment failed. You can select another appointment.'],
+  CANCELLED: ['Payment failed', 'The time slot is available to book again.'],
   EXPIRED: ['Hold expired', 'You can select an available appointment and try again.'],
 } as const
 
@@ -58,7 +58,9 @@ export function BookingPanel({ controller, headingRef }: { controller: Controlle
               <strong>{outcomes[booking.status][0]}</strong>
               <p>{outcomes[booking.status][1]}</p>
             </div>
-            <p className="reference"><span>Booking reference</span><code>{booking.booking_id}</code></p>
+            {booking.status === 'CONFIRMED' && (
+              <p className="reference"><span>Booking reference</span><code>{booking.booking_id}</code></p>
+            )}
             <button className="secondary" onClick={controller.startOver}>Find another appointment</button>
           </>
         ) : selected ? (

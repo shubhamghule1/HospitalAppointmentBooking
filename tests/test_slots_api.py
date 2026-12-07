@@ -128,7 +128,7 @@ def test_payment_persists_and_retries_return_same_result(
     expected: str,
     payment_status: str,
 ) -> None:
-    settings, slot_id, _, _ = slot_data
+    settings, slot_id, provider, _ = slot_data
     with TestClient(create_app(settings)) as client:
         hold = client.post(f"/slots/{slot_id}/bookings").json()
         route = f"/bookings/{hold['booking_id']}"
@@ -142,7 +142,12 @@ def test_payment_persists_and_retries_return_same_result(
         assert result.json()["hold_expires_at"] is None
         assert client.get(route).json() == result.json()
         assert client.post(f"{route}/payment", json={"payment_token": token}).json() == result.json()
-        assert client.post(f"/slots/{slot_id}/bookings").status_code == 409
+        available = client.get("/slots", params={"provider_id": provider}).json()
+        if expected == "CANCELLED":
+            assert [slot["id"] for slot in available] == [str(slot_id)]
+        else:
+            assert available == []
+            assert client.post(f"/slots/{slot_id}/bookings").status_code == 409
 
     engine = create_engine(str(settings.database_url))
     with Session(engine) as session:
@@ -151,7 +156,8 @@ def test_payment_persists_and_retries_return_same_result(
             PaymentAttempt.booking_id == booking_id
         )).one()
         slot = session.get_one(Slot, slot_id)
-        assert slot.status.value == expected
+        assert slot.status == (SlotStatus.OPEN if expected == "CANCELLED" else SlotStatus.CONFIRMED)
+        assert slot.current_booking_id == (None if expected == "CANCELLED" else booking_id)
         assert slot.hold_expires_at is None
         assert attempt.status.value == payment_status
         assert attempt.completed_at is not None

@@ -96,6 +96,7 @@ curl -i -X POST "http://127.0.0.1:8000/bookings/$BOOKING_ID/payment" \
 
 The lookup initially returns `HELD` with its deadline. Payment returns
 `CONFIRMED` for `mock-success` or `CANCELLED` for `mock-failure`.
+A failed payment cancels the booking and releases the slot for another claim.
 Use a different held slot to exercise failure. Repeating a completed payment
 returns the stored result. An expired hold returns `EXPIRED` on lookup and
 `409` on payment. The mock gateway performs no financial transaction.

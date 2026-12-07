@@ -88,6 +88,9 @@ def pay_for_booking(
             completed_at=now,
         ))
         booking.status = booking_status
-        slot.status = SlotStatus.CONFIRMED if succeeded else SlotStatus.CANCELLED
+        # Keep the failed booking for history and free the slot for another claim.
+        slot.status = SlotStatus.CONFIRMED if succeeded else SlotStatus.OPEN
+        if not succeeded:
+            slot.current_booking_id = None
         slot.hold_expires_at = None
         return BookingState(booking_id, slot.id, booking_status)
