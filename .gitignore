@@ -1,0 +1,11 @@
+.env
+.venv/
+.venv-booking/
+.postgres-booking/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+
+frontend/node_modules/
+frontend/dist/
+.idea
