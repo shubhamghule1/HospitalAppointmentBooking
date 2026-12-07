@@ -11,8 +11,10 @@ depends_on = ${repr(depends_on)}
 
 
 def upgrade() -> None:
+    """Apply this revision's schema or data changes."""
     ${upgrades if upgrades else "pass"}
 
 
 def downgrade() -> None:
+    """Run this revision's rollback steps, if any."""
     ${downgrades if downgrades else "pass"}

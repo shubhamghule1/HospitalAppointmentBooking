@@ -9,6 +9,7 @@ from backend.models import Slot
 
 
 def seed_slots() -> int:
+    """Add a week of demo slots starting tomorrow and return the number inserted."""
     clinic_zone = ZoneInfo("Asia/Kolkata")
     engine = create_engine(database_url())
     with engine.begin() as connection:

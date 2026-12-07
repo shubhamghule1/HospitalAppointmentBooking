@@ -9,6 +9,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    """Reopen cancelled slots whose linked bookings have a failed payment."""
     op.execute("""
         UPDATE slots AS slot
         SET status = 'OPEN', current_booking_id = NULL, hold_expires_at = NULL
@@ -25,5 +26,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Slots may have been booked again after reopening. Preserve those changes.
+    """Preserve reopened slots because patients may have booked them since the upgrade."""
     pass

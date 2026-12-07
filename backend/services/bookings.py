@@ -26,6 +26,7 @@ class BookingState:
 
 
 def lookup_booking(session: Session, booking_id: UUID, patient_id: str) -> BookingState:
+    """Return the patient's booking state, with elapsed holds shown as expired."""
     # One query reads the booking and its slot from the same database snapshot.
     row = session.execute(
         select(Booking, Slot, type_coerce(func.statement_timestamp(), DateTime(timezone=True)))
@@ -51,6 +52,7 @@ def lookup_booking(session: Session, booking_id: UUID, patient_id: str) -> Booki
 def pay_for_booking(
     session: Session, booking_id: UUID, patient_id: str, gateway: PaymentGateway, payment_token: str
 ) -> BookingState:
+    """Attempt payment and finalize the booking if its hold is still valid."""
     with session.begin():
         state = lookup_booking(session, booking_id, patient_id)
     if state.status in (BookingStatus.CONFIRMED, BookingStatus.CANCELLED):
@@ -70,7 +72,7 @@ def pay_for_booking(
             return BookingState(booking_id, slot.id, booking.status)
 
         now: datetime = session.execute(select(func.clock_timestamp())).scalar_one()
-        # Reclaiming a hold changes its owner. A late result cannot modify the new hold.
+        # Recheck ownership and expiry because the slot may have been claimed during payment.
         if (
             booking.status != BookingStatus.HELD
             or slot.status != SlotStatus.HELD

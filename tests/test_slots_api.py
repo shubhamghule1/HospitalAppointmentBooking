@@ -19,6 +19,7 @@ from backend.models import Booking, BookingStatus, PaymentAttempt, Slot, SlotSta
 
 @pytest.fixture
 def slot_data() -> Iterator[tuple[Settings, UUID, str, datetime]]:
+    """Create an isolated future slot and remove it and its bookings after the test."""
     url = os.environ.get("TEST_DATABASE_URL")
     if url is None:
         pytest.skip("Set TEST_DATABASE_URL to a migrated PostgreSQL test database")
@@ -47,6 +48,7 @@ def slot_data() -> Iterator[tuple[Settings, UUID, str, datetime]]:
 
 
 def test_lists_and_holds_slot(slot_data: tuple[Settings, UUID, str, datetime]) -> None:
+    """Exercise availability filters, hold creation, and repeat claim rejection."""
     settings, slot_id, provider, starts = slot_data
     with TestClient(create_app(settings)) as client:
         assert client.get("/slots", params={"provider_id": provider}).json()[0]["id"] == str(slot_id)
@@ -74,13 +76,16 @@ def test_lists_and_holds_slot(slot_data: tuple[Settings, UUID, str, datetime]) -
 def test_concurrent_claim_and_expired_hold_reuse(
     slot_data: tuple[Settings, UUID, str, datetime],
 ) -> None:
+    """Allow one simultaneous claim and let another patient reclaim the expired slot."""
     settings, slot_id, provider, _ = slot_data
     first_app = create_app(settings)
     second_app = create_app(settings)
+    # Give the second app a distinct patient so it can compete for the slot.
     second_app.dependency_overrides[get_patient_id] = lambda: "second-patient"
     start = Barrier(2)
 
     def claim(client: TestClient) -> int:
+        """Start the claim once both clients are ready and return its HTTP status."""
         start.wait(timeout=5)
         return int(client.post(f"/slots/{slot_id}/bookings").status_code)
 
@@ -105,6 +110,7 @@ def test_concurrent_claim_and_expired_hold_reuse(
 
 
 def test_slot_routes_are_registered() -> None:
+    """Check that OpenAPI exposes availability and hold creation."""
     with TestClient(create_app()) as client:
         paths = client.get("/openapi.json").json()["paths"]
     assert "get" in paths["/slots"]
@@ -112,6 +118,7 @@ def test_slot_routes_are_registered() -> None:
 
 
 def test_payment_routes_are_registered() -> None:
+    """Check that OpenAPI exposes booking lookup and payment."""
     with TestClient(create_app()) as client:
         paths = client.get("/openapi.json").json()["paths"]
     assert "get" in paths["/bookings/{booking_id}"]
@@ -128,6 +135,7 @@ def test_payment_persists_and_retries_return_same_result(
     expected: str,
     payment_status: str,
 ) -> None:
+    """Verify that payment results persist and retries reuse the stored outcome."""
     settings, slot_id, provider, _ = slot_data
     with TestClient(create_app(settings)) as client:
         hold = client.post(f"/slots/{slot_id}/bookings").json()
@@ -167,8 +175,10 @@ def test_payment_persists_and_retries_return_same_result(
 def test_booking_lookup_and_payment_require_owner_and_active_hold(
     slot_data: tuple[Settings, UUID, str, datetime],
 ) -> None:
+    """Reject another patient's requests and payment against an expired hold."""
     settings, slot_id, _, _ = slot_data
     other_app = create_app(settings)
+    # Use a different identity for requests made through the second app.
     other_app.dependency_overrides[get_patient_id] = lambda: "other-patient"
     with TestClient(create_app(settings)) as owner, TestClient(other_app) as other:
         hold = owner.post(f"/slots/{slot_id}/bookings").json()
@@ -192,12 +202,14 @@ def test_booking_lookup_and_payment_require_owner_and_active_hold(
 def test_late_gateway_success_leaves_new_hold_untouched(
     slot_data: tuple[Settings, UUID, str, datetime],
 ) -> None:
+    """Verify that payment success arriving after reassignment leaves the new hold intact."""
     from backend.services.payment_gateway import get_payment_gateway
 
     settings, slot_id, _, _ = slot_data
     engine = create_engine(str(settings.database_url))
     owner_app = create_app(settings)
     other_app = create_app(settings)
+    # Use a second patient to reclaim the slot while the first one waits.
     other_app.dependency_overrides[get_patient_id] = lambda: "other-patient"
 
     with TestClient(owner_app) as owner, TestClient(other_app) as other:
@@ -207,7 +219,7 @@ def test_late_gateway_success_leaves_new_hold_untouched(
             new_booking_id: str
 
             def charge(self, reference: str, payment_token: str) -> bool:
-                # Simulate reassignment while the first request waits for the gateway.
+                """Expire and reassign the slot before reporting payment success."""
                 with engine.begin() as connection:
                     connection.execute(update(Slot).where(Slot.id == slot_id).values(
                         hold_expires_at=func.clock_timestamp() - timedelta(seconds=1)
@@ -218,6 +230,7 @@ def test_late_gateway_success_leaves_new_hold_untouched(
                 return True
 
         gateway = DelayedGateway()
+        # Have the API use this test gateway for the payment request.
         owner_app.dependency_overrides[get_payment_gateway] = lambda: gateway
         result = owner.post(
             f"/bookings/{hold['booking_id']}/payment",
@@ -235,6 +248,7 @@ def test_late_gateway_success_leaves_new_hold_untouched(
 def test_cleanup_is_scheduled_and_releases_only_expired_holds(
     slot_data: tuple[Settings, UUID, str, datetime],
 ) -> None:
+    """Verify that scheduled cleanup keeps live holds and releases expired ones."""
     from time import monotonic, sleep
 
     settings, slot_id, _, _ = slot_data

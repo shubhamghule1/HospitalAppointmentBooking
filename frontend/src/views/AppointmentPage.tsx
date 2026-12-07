@@ -6,11 +6,13 @@ import {
 } from '../models/appointments'
 import { BookingPanel } from './BookingPanel'
 
+/** Render provider and date filters, including an action to clear both. */
 function Filters({
   filters, providers, onChange,
 }: { filters: SlotFilters; providers: string[]; onChange: (next: SlotFilters) => void }) {
   return (
     <div className="filters">
+      {/* Each filter updates one field so the other selection stays in effect. */}
       <label>
         Provider
         <select value={filters.providerId} onChange={(event) => onChange({ ...filters, providerId: event.target.value })}>
@@ -29,9 +31,11 @@ function Filters({
   )
 }
 
+/** Display selectable appointments grouped by clinic date. */
 function SlotList({
   slots, selected, disabled, onSelect,
 }: { slots: Slot[]; selected: Slot | null; disabled: boolean; onSelect: (slot: Slot) => void }) {
+  // Render one section per clinic day and one selection button per slot.
   return groupSlots(slots).map(([day, items]) => (
     <section className="day" key={day}>
       <h3>{appointmentDay(items[0].starts_at)}</h3>
@@ -53,10 +57,12 @@ function SlotList({
   ))
 }
 
+/** Combine appointment availability with the panel for reviewing and confirming a booking. */
 export function AppointmentPage() {
   const controller = useAppointments()
   const bookingHeading = useRef<HTMLHeadingElement>(null)
 
+  /** Select the slot and move focus to the booking panel on narrow screens. */
   function selectSlot(slot: Slot) {
     controller.selectSlot(slot)
     if (window.matchMedia('(max-width: 760px)').matches) {

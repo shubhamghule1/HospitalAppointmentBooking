@@ -44,14 +44,19 @@ const dayKey = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 })
 
+/** Format a date as the clinic-local day key used for grouping. */
 export const clinicDate = (date: Date) => dayKey.format(date)
+/** Format a timestamp as a clinic-local day heading. */
 export const appointmentDay = (timestamp: string) => dayLabel.format(new Date(timestamp))
+/** Format a timestamp as a clinic-local time with AM or PM. */
 export const appointmentTime = (timestamp: string) => timeLabel.format(new Date(timestamp))
+/** Turn demo provider IDs into labels and preserve other provider IDs. */
 export const providerName = (id: string) => {
   const demoProvider = /^provider-(\d+)$/.exec(id)
   return demoProvider ? `Provider ${demoProvider[1]}` : id
 }
 
+/** Group slots by clinic-local date while preserving their input order. */
 export function groupSlots(slots: Slot[]) {
   const days = new Map<string, Slot[]>()
   for (const slot of slots) {

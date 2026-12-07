@@ -64,6 +64,7 @@ class Slot(Base):
 class Booking(Base):
     __tablename__ = "bookings"
     __table_args__ = (
+        # Allow one active booking per slot while keeping expired and cancelled bookings.
         Index(
             "uq_bookings_active_slot",
             "slot_id",

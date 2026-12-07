@@ -18,6 +18,7 @@ def get_booking(
     session: Annotated[Session, Depends(get_session)],
     patient_id: Annotated[str, Depends(get_patient_id)],
 ) -> BookingResponse:
+    # Return the current patient's booking state, including any hold deadline.
     try:
         state = lookup_booking(session, booking_id, patient_id)
     except BookingNotFound as error:
@@ -36,6 +37,7 @@ def pay_booking(
     patient_id: Annotated[str, Depends(get_patient_id)],
     gateway: Annotated[PaymentGateway, Depends(get_payment_gateway)],
 ) -> BookingResponse:
+    # Submit mock payment for the hold and return the resulting booking state.
     try:
         state = pay_for_booking(session, booking_id, patient_id, gateway, payment.payment_token)
     except BookingNotFound as error:

@@ -10,10 +10,12 @@ const outcomes = {
   EXPIRED: ['Hold expired', 'You can select an available appointment and try again.'],
 } as const
 
+/** Format the remaining hold time as minutes and zero-padded seconds. */
 function countdown(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+/** Show the selected appointment, the available booking actions, and their results. */
 export function BookingPanel({ controller, headingRef }: { controller: Controller; headingRef: Ref<HTMLHeadingElement> }) {
   const { selected, booking, recovering, recoveryError, action, actionError, secondsLeft } = controller
 
@@ -41,6 +43,7 @@ export function BookingPanel({ controller, headingRef }: { controller: Controlle
               <strong role="timer" aria-label="Time remaining">{countdown(secondsLeft)}</strong>
             </div>
             <div className="booking-actions">
+              {/* The two actions exercise the success and failure paths without a real charge. */}
               <button className="primary" disabled={Boolean(action) || !secondsLeft} onClick={() => void controller.pay('mock-success')}>
                 {action === 'pay' ? 'Processing payment…' : 'Confirm with mock payment'}
               </button>
@@ -64,6 +67,7 @@ export function BookingPanel({ controller, headingRef }: { controller: Controlle
             <button className="secondary" onClick={controller.startOver}>Find another appointment</button>
           </>
         ) : selected ? (
+          // Claim the selected slot before offering either payment action.
           <button className="primary" disabled={Boolean(action)} onClick={() => void controller.holdSelected()}>
             {action === 'hold' ? 'Holding appointment…' : 'Hold appointment'}
           </button>

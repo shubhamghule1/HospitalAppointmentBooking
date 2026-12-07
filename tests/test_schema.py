@@ -11,6 +11,7 @@ from backend.models import BookingStatus, SlotStatus
 
 @pytest.fixture
 def database() -> Engine:
+    """Connect schema tests to the migrated and seeded test database."""
     url = os.environ.get("TEST_DATABASE_URL")
     if url is None:
         pytest.skip("Set TEST_DATABASE_URL to a migrated, seeded test database")
@@ -18,6 +19,7 @@ def database() -> Engine:
 
 
 def test_status_values() -> None:
+    """Check the slot status set and the stored value for expired bookings."""
     assert {status.value for status in SlotStatus} == {
         "OPEN", "HELD", "CONFIRMED", "CANCELLED"
     }
@@ -25,6 +27,7 @@ def test_status_values() -> None:
 
 
 def test_seeded_schema(database: Engine) -> None:
+    """Check that the booking tables and future demo appointments exist."""
     assert {"slots", "bookings", "payment_attempts"} <= set(
         inspect(database).get_table_names()
     )
@@ -38,6 +41,7 @@ def test_seeded_schema(database: Engine) -> None:
 
 
 def test_database_enforces_hold_fields_and_unique_active_booking(database: Engine) -> None:
+    """Verify that PostgreSQL rejects incomplete holds and duplicate active bookings."""
     with database.connect() as connection:
         transaction = connection.begin()
         try:

@@ -15,9 +15,10 @@ class PaymentGateway(Protocol):
 
 class MockPaymentGateway:
     def charge(self, reference: str, payment_token: str) -> bool:
-        # The mock has no external side effects and returns the same result on retry.
+        """Simulate the outcome encoded in the token without charging anything."""
         return MockPaymentToken(payment_token) == MockPaymentToken.SUCCESS
 
 
 def get_payment_gateway() -> PaymentGateway:
+    """Supply the mock payment gateway used by the API."""
     return MockPaymentGateway()

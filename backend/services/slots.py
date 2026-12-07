@@ -23,13 +23,14 @@ class SlotUnavailable(Exception):
 def list_available_slots(
     session: Session, day: date | None, provider_id: str | None
 ) -> Sequence[Slot]:
+    """List future openings for a clinic date or the two-week window starting today."""
     now: datetime = session.execute(select(func.clock_timestamp())).scalar_one()
     first_day = day or now.astimezone(CLINIC_ZONE).date()
     days = AVAILABILITY_DAYS if day is None else 1
     starts_at = datetime.combine(first_day, time.min, CLINIC_ZONE)
     ends_at = datetime.combine(first_day + timedelta(days=days), time.min, CLINIC_ZONE)
 
-    # Expired holds become visible immediately. Claiming one retires the old booking.
+    # Future slots become available at the hold deadline, even before cleanup runs.
     query = select(Slot).where(
         Slot.starts_at > now,
         Slot.starts_at >= starts_at,
@@ -47,8 +48,9 @@ def list_available_slots(
 def create_hold(
     session: Session, slot_id: UUID, patient_id: str, hold_seconds: int
 ) -> tuple[UUID, datetime]:
+    """Reserve a future slot and return the booking ID and hold deadline."""
     with session.begin():
-        # PostgreSQL serializes claims on this row across all API instances.
+        # FOR UPDATE makes other claims for this slot wait until the transaction finishes.
         slot = session.get(Slot, slot_id, with_for_update=True)
         if slot is None:
             raise SlotNotFound
@@ -62,7 +64,7 @@ def create_hold(
             if slot.hold_expires_at is None or slot.hold_expires_at > now:
                 raise SlotUnavailable
             release_expired_hold(session, slot)
-            # Retire the old booking before inserting under the unique active-booking index.
+            # Flush EXPIRED so the old booking leaves the unique index before the insert.
             session.flush()
         elif slot.status != SlotStatus.OPEN:
             raise SlotUnavailable

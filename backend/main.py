@@ -18,10 +18,12 @@ class HealthResponse(BaseModel):
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build the API using supplied settings or defaults from the environment."""
     app_settings = settings if settings is not None else Settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        """Start the database and cleanup worker when configured, then shut both down."""
         engine = (
             create_engine(database_url(app_settings), pool_pre_ping=True)
             if app_settings.database_url is not None
@@ -52,6 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health")
     def health() -> HealthResponse:
+        # Report that the API process is responding, even without a database.
         return HealthResponse(status="ok")
 
     return app

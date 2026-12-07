@@ -10,6 +10,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    """Create the appointment, booking, and payment tables with their constraints."""
     op.create_table(
         "slots",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -68,6 +69,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Drop the booking schema in foreign-key dependency order."""
     op.drop_table("payment_attempts")
     op.drop_constraint("fk_slots_current_booking", "slots", type_="foreignkey")
     op.drop_table("bookings")

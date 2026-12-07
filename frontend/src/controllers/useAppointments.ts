@@ -5,6 +5,7 @@ import { ApiError, bookingApi } from '../models/bookingApi'
 const initialFilters: SlotFilters = { date: '', providerId: '' }
 const storageKey = 'appointment-booking-id'
 
+/** Read the last booking ID saved for this browser tab. */
 function storedBookingId() {
   try {
     return sessionStorage.getItem(storageKey)
@@ -13,6 +14,7 @@ function storedBookingId() {
   }
 }
 
+/** Save or clear the booking ID used to recover a booking after reload. */
 function rememberBooking(id: string | null) {
   try {
     if (id) sessionStorage.setItem(storageKey, id)
@@ -22,10 +24,12 @@ function rememberBooking(id: string | null) {
   }
 }
 
+/** Prefer the API message for client errors and use the fallback otherwise. */
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof ApiError && error.status < 500 ? error.message : fallback
 }
 
+/** Manage slot browsing, hold recovery, the countdown, and payment actions. */
 export function useAppointments() {
   const [filters, setFilters] = useState(initialFilters)
   const [slots, setSlots] = useState<Slot[]>([])
@@ -35,6 +39,7 @@ export function useAppointments() {
   const [revision, setRevision] = useState(0)
   const [selected, setSelected] = useState<Slot | null>(null)
   const [booking, setBooking] = useState<Booking | null>(null)
+  // Show recovery as pending on the first render when this tab has a booking ID.
   const [recoveryId, setRecoveryId] = useState(storedBookingId)
   const [recovering, setRecovering] = useState(() => Boolean(storedBookingId()))
   const [recoveryError, setRecoveryError] = useState('')
@@ -44,16 +49,19 @@ export function useAppointments() {
   const busy = useRef(false)
   const [now, setNow] = useState(Date.now)
 
+  /** Trigger a new availability request using the current filters. */
   function refresh() {
     setLoading(true)
     setRevision((current) => current + 1)
   }
 
+  // Reload slots after a filter change or refresh, and cancel stale requests.
   useEffect(() => {
     const abort = new AbortController()
     bookingApi.listSlots(filters, abort.signal).then((items) => {
       if (abort.signal.aborted) return
       setSlots(items)
+      // Preserve known provider choices even when the current filter hides them.
       setProviders((current) => [...new Set([...current, ...items.map((item) => item.provider_id)])].sort())
       setListError('')
     }).catch(() => {
@@ -64,6 +72,7 @@ export function useAppointments() {
     return () => abort.abort()
   }, [filters, revision])
 
+  // Recover the saved booking and clear its saved ID if the API can no longer find it.
   useEffect(() => {
     if (!recoveryId) return
     const abort = new AbortController()
@@ -89,18 +98,21 @@ export function useAppointments() {
   const deadline = booking?.status === 'HELD' ? Date.parse(booking.hold_expires_at) : null
   const secondsLeft = deadline === null ? 0 : Math.max(0, Math.ceil((deadline - now) / 1000))
 
+  // Run the countdown timer only while a hold has a deadline.
   useEffect(() => {
     if (deadline === null) return
     const timer = window.setInterval(() => setNow(Date.now()), 250)
     return () => window.clearInterval(timer)
   }, [deadline])
 
+  // Verify a hold with the API when the browser countdown reaches zero.
   useEffect(() => {
     if (!booking || booking.status !== 'HELD' || secondsLeft !== 0 || action || recovering) return
     const id = booking.booking_id
     const abort = new AbortController()
     let retry: number | undefined
 
+    /** Check the hold with the server and retry while it remains active. */
     function checkExpiry() {
       // The backend decides expiry. A skewed client clock can reach zero first.
       bookingApi.lookup(id, abort.signal).then((result) => {
@@ -124,11 +136,13 @@ export function useAppointments() {
     }
   }, [booking, secondsLeft, action, recovering])
 
+  /** Apply the new filters and show loading while results are fetched. */
   function changeFilters(next: SlotFilters) {
     setLoading(true)
     setFilters(next)
   }
 
+  /** Select a slot and clear the previous booking when no hold is active. */
   function selectSlot(slot: Slot) {
     if (busy.current || recovering || recoveryError || booking?.status === 'HELD') return
     setSelected(slot)
@@ -138,6 +152,7 @@ export function useAppointments() {
     setActionError('')
   }
 
+  /** Hold the selected slot and save its booking ID for recovery. */
   async function holdSelected() {
     if (!selected || busy.current || booking || recovering || recoveryError) return
     busy.current = true
@@ -161,6 +176,7 @@ export function useAppointments() {
     }
   }
 
+  /** Submit payment for an active hold and reconcile the result with availability. */
   async function pay(token: PaymentToken) {
     if (booking?.status !== 'HELD' || busy.current || Date.parse(booking.hold_expires_at) <= Date.now()) return
     busy.current = true
@@ -182,6 +198,7 @@ export function useAppointments() {
     }
   }
 
+  /** Retry the current booking lookup and refresh available slots. */
   function checkBooking() {
     const id = booking?.booking_id ?? recoveryId
     if (!id || busy.current) return
@@ -193,6 +210,7 @@ export function useAppointments() {
     refresh()
   }
 
+  /** Clear a finished booking so the patient can select another appointment. */
   function startOver() {
     if (busy.current || booking?.status === 'HELD') return
     rememberBooking(null)

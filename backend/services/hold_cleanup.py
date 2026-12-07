@@ -13,8 +13,9 @@ BATCH_SIZE = 100
 
 
 def release_expired_batch(engine: Engine) -> None:
+    """Release a batch of expired holds in one transaction."""
     with Session(engine) as session, session.begin():
-        # Skip rows being processed by another worker, claim, or payment request.
+        # Skip locked slots so the sweep can keep going while other transactions finish.
         slots = session.scalars(
             select(Slot)
             .where(
@@ -35,6 +36,7 @@ def release_expired_batch(engine: Engine) -> None:
 
 
 async def run_hold_cleanup(engine: Engine, interval_seconds: int, stop: asyncio.Event) -> None:
+    """Run periodic cleanup until the app signals shutdown."""
     while not stop.is_set():
         try:
             await asyncio.wait_for(stop.wait(), timeout=interval_seconds)
