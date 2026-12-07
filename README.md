@@ -3,6 +3,18 @@
 https://github.com/user-attachments/assets/9f51f0d5-4bec-48e5-855c-54aa27d12288
 
 
+## How double booking is prevented
+
+PostgreSQL makes competing requests take turns on the same slot. The row lock controls who can claim it, the unique index enforces one active booking per slot, and the payment check prevents an expired booking from being confirmed after the slot is reassigned.
+
+When a patient calls `POST /slots/{slot_id}/bookings`, the backend locks the appointment slot row in PostgreSQL with `SELECT ... FOR UPDATE`. The lock stays in place until the transaction finishes. If two patients claim the same slot at the same time, the first request to acquire the lock creates the hold and returns `201 Created`. The second waits, then sees the active hold and returns `409 Conflict`. This works across API instances because they share the same database. [Slot claim code](backend/services/slots.py#L47)
+
+The `uq_bookings_active_slot` partial unique index enforces at most one `HELD` or `CONFIRMED` booking per slot. If a patient claims a slot with an expired hold, the backend marks the old booking `EXPIRED` before inserting the new hold in the same transaction. [Database index](migrations/versions/0001_booking_schema.py#L52)
+
+After the payment gateway responds, the backend locks the slot again and checks that the hold is still valid and belongs to the booking being paid for. A late payment therefore cannot confirm a slot that has been reassigned. [Payment finalization](backend/services/bookings.py#L65)
+
+The concurrency test sends simultaneous claims through two API instances and asserts that one returns `201` and the other returns `409`. [Concurrency test](tests/test_slots_api.py#L74)
+
 # Appointment booking backend
 
 ## Step 1 checkpoint
@@ -22,8 +34,7 @@ With the server running, `curl -fsS http://127.0.0.1:8000/health` should return
 
 ## Local PostgreSQL
 
-With the PostgreSQL command-line tools on your PATH, initialize a dedicated
-development cluster once, then start it and create the database.
+With the PostgreSQL command-line tools on your PATH, initialize a dedicated development cluster once, then start it and create the database.
 
 ```sh
 initdb -D .postgres-booking -A trust -U booking_dev
@@ -37,8 +48,7 @@ Stop the local cluster with `pg_ctl -D .postgres-booking stop`.
 
 ## Step 2 checkpoint
 
-Run these commands against a disposable local PostgreSQL database after setting
-`DATABASE_URL` as described above.
+Run these commands against a disposable local PostgreSQL database after setting `DATABASE_URL` as described above.
 
 ```sh
 export UV_PROJECT_ENVIRONMENT=.venv-booking
